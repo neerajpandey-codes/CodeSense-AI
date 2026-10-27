@@ -27,7 +27,9 @@ class ApiTests(unittest.TestCase):
         self.repositories_dir = Path(self.temp_dir.name) / "repositories"
         self.previous_repositories_dir = main.REPOSITORIES_DIR
         main.REPOSITORIES_DIR = self.repositories_dir
-        self.addCleanup(setattr, main, "REPOSITORIES_DIR", self.previous_repositories_dir)
+        self.addCleanup(
+            setattr, main, "REPOSITORIES_DIR", self.previous_repositories_dir
+        )
         self.client = TestClient(main.app)
         self.client.__enter__()
         self.addCleanup(self.client.__exit__, None, None, None)
@@ -51,7 +53,9 @@ class ApiTests(unittest.TestCase):
         uploaded = response.json()
         self.assertEqual(uploaded["filename"], "repository.zip")
         self.assertEqual(uploaded["file_count"], 2)
-        self.assertEqual(uploaded["total_bytes"], len(source.encode()) + len(readme.encode()))
+        self.assertEqual(
+            uploaded["total_bytes"], len(source.encode()) + len(readme.encode())
+        )
 
         repository_id = uploaded["repository_id"]
         listing = self.client.get(f"/repositories/{repository_id}/files")
@@ -61,16 +65,27 @@ class ApiTests(unittest.TestCase):
             ["README.md", "src/main.py"],
         )
 
-        search = self.client.get(f"/repositories/{repository_id}/search", params={"q": "HELLO"})
+        search = self.client.get(
+            f"/repositories/{repository_id}/search", params={"q": "HELLO"}
+        )
         self.assertEqual(search.status_code, 200)
-        self.assertEqual(search.json()["matches"], [
-            {"path": "README.md", "line_number": 1, "line": "Hello project"},
-            {"path": "src/main.py", "line_number": 2, "line": "    print('hello')"},
-        ])
+        self.assertEqual(
+            search.json()["matches"],
+            [
+                {"path": "README.md", "line_number": 1, "line": "Hello project"},
+                {"path": "src/main.py", "line_number": 2, "line": "    print('hello')"},
+            ],
+        )
         self.assertFalse(search.json()["truncated"])
 
     def test_rejects_zip_path_traversal(self):
-        for unsafe_path in ("../escape.txt", "/absolute.txt", "C:/drive.txt", "folder/../../escape.txt", "folder\\..\\escape.txt"):
+        for unsafe_path in (
+            "../escape.txt",
+            "/absolute.txt",
+            "C:/drive.txt",
+            "folder/../../escape.txt",
+            "folder\\..\\escape.txt",
+        ):
             with self.subTest(path=unsafe_path):
                 response = self.upload(make_zip({unsafe_path: "nope"}))
                 self.assertEqual(response.status_code, 400, response.text)
@@ -88,12 +103,16 @@ class ApiTests(unittest.TestCase):
 
     def test_rejects_non_zip_and_unknown_repository(self):
         self.assertEqual(self.upload(b"not a zip").status_code, 400)
-        self.assertEqual(self.client.get("/repositories/not-a-uuid/files").status_code, 404)
+        self.assertEqual(
+            self.client.get("/repositories/not-a-uuid/files").status_code, 404
+        )
 
     def test_search_requires_a_query(self):
         upload = self.upload(make_zip({"a.txt": "text"}))
         repository_id = upload.json()["repository_id"]
-        self.assertEqual(self.client.get(f"/repositories/{repository_id}/search").status_code, 422)
+        self.assertEqual(
+            self.client.get(f"/repositories/{repository_id}/search").status_code, 422
+        )
 
 
 if __name__ == "__main__":

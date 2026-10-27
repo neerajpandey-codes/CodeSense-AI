@@ -1,92 +1,82 @@
-# CodeSense backend MVP
+# CodeSense backend
 
-FastAPI accepts small ZIP uploads, stores extracted source files under a generated repository ID, lists the files, and searches UTF-8 text. Uploaded code is never executed.
+FastAPI handles bounded ZIP uploads, file listing, text search, snippet-grounded
+Q&A, and evidence-based review. Uploaded repository code is never executed.
 
-## Start on Windows
+## Setup and run (Windows)
 
-From the repository root, open PowerShell and run:
+From the repository root:
 
 ```powershell
 cd backend
-python -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+Copy-Item .env.example .env
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-If activation is blocked in the current PowerShell window:
+Set `LLM_API_KEY` and `LLM_MODEL` in the ignored local `.env` file to enable
+provider calls. Do not put real credentials in `.env.example`.
+
+## Settings
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `APP_NAME` | API title | `CodeSense API` |
+| `APP_ENV` | Environment label | `development` |
+| `DEBUG` | Debug flag; tracebacks stay hidden | `false` |
+| `ALLOWED_ORIGINS` | JSON array of CORS origins | localhost frontend origins |
+| `CORS_ALLOW_CREDENTIALS` | CORS credential support | `false` |
+| `LLM_API_KEY` | Secret provider credential | unset |
+| `LLM_MODEL` | OpenAI-compatible model name | unset |
+| `LLM_TIMEOUT_SECONDS` | Provider timeout | `30` |
+
+Repository storage defaults to `backend/data/repositories`; set
+`CODESENSE_REPOSITORIES_DIR` to change it. CORS is read from settings only.
+
+## API
+
+- `GET /health` (also `GET /api/health`)
+- `POST /repositories` — multipart upload field `file`; returns `repository_id`
+- `GET /repositories/{repository_id}/files`
+- `GET /repositories/{repository_id}/search?q={text}`
+- `POST /repositories/{repository_id}/ask` — JSON `{"question":"..."}`
+- `POST /repositories/{repository_id}/review` — JSON `{"focus":"..."}`; focus
+  is optional
+
+Ask returns `answer` and `sources`; review returns `summary` and structured
+`findings`. Both use source references shaped as
+`{"path":"src/example.py","start_line":10,"end_line":20}`.
+
+## Search and AI integration
+
+The Q&A/review search adapter calls the existing `search_repository` function.
+It maps its search matches (`path`, `line_number`, `line`) to snippets with
+`path`, `start_line`, `end_line`, and `content`. It does not duplicate file
+extraction or search. AI requests are capped at eight snippets and 12,000
+snippet-content characters. Returned references are validated against supplied
+snippets.
+
+Errors use the safe JSON envelope
+`{"error":{"code":"...","message":"..."}}`. Validation and no-result errors
+are 422; unknown repositories are 404; search/provider unavailability and
+missing LLM configuration are 503; provider timeouts are 504; malformed or
+unsupported LLM output is 502. Provider details and secrets are not returned.
+
+ZIP uploads are size-limited and reject traversal paths, symlinks, special
+files, encrypted/duplicate paths, and malformed archives. Repository contents
+are data only and are never executed.
+
+## Checks
+
+Run from this directory:
 
 ```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
+python -m pytest
+ruff check .
+python -m compileall app tests
 ```
 
-Repository files are stored under `backend/data/repositories` by default. Set `CODESENSE_REPOSITORIES_DIR` before starting Uvicorn to use another storage directory.
-
-## API contract
-
-All responses are JSON. Errors use FastAPI's standard `{"detail": "..."}` response.
-
-### `GET /health`
-
-Returns `{"status":"ok","service":"codesense-api"}`. `/api/health` is also kept as an alias for the current frontend.
-
-### `POST /repositories`
-
-Send a `multipart/form-data` upload using the field name `file`. On success, returns HTTP 201:
-
-```json
-{
-  "repository_id": "generated-uuid",
-  "filename": "project.zip",
-  "file_count": 12,
-  "total_bytes": 48321
-}
-```
-
-The upload limit is 10 MiB compressed, 20 MiB extracted, 2 MiB per file, 1,000 files, and 2,000 ZIP entries. Unsafe paths, symlinks, special files, encrypted entries, duplicate paths, and malformed ZIPs are rejected. Extracted files are plain data and are never run.
-
-### `GET /repositories/{repository_id}/files`
-
-Returns a sorted file list:
-
-```json
-{
-  "repository_id": "generated-uuid",
-  "files": [{"path": "src/main.py", "size_bytes": 1250}]
-}
-```
-
-### `GET /repositories/{repository_id}/search?q={text}`
-
-Searches UTF-8 text files for a case-insensitive substring. Binary or non-UTF-8 files are skipped. Matching lines are 1-based; results are capped at 500.
-
-```json
-{
-  "repository_id": "generated-uuid",
-  "query": "TODO",
-  "matches": [{"path": "src/main.py", "line_number": 8, "line": "# TODO: handle errors"}],
-  "truncated": false
-}
-```
-
-## Test
-
-With the backend virtual environment active, run from `backend`:
-
-```powershell
-python -m unittest discover -s tests -v
-```
-
-## Manually test each endpoint
-
-With Uvicorn running in another terminal:
-
-```powershell
-curl.exe http://127.0.0.1:8000/health
-curl.exe -F "file=@C:\path\to\project.zip" http://127.0.0.1:8000/repositories
-curl.exe http://127.0.0.1:8000/repositories/<repository_id>/files
-curl.exe --get --data-urlencode "q=TODO" http://127.0.0.1:8000/repositories/<repository_id>/search
-```
-
-Copy `repository_id` from the upload response into the final two commands.
+The integration flow tests use an in-memory sample archive and mocked LLM
+responses; tests make no real provider requests.

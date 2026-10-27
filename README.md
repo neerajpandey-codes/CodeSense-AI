@@ -1,41 +1,37 @@
 # CodeSense
 
-An AI-powered codebase understanding and code review tool, built as a 3-day hackathon project.
-
-## Initial architecture
-
-- `frontend/`: React, Vite, and Tailwind CSS. In development, Vite proxies `/api` requests to FastAPI.
-- `backend/`: FastAPI application. The initial API is `GET /api/health`.
-- Later, codebase ingestion, retrieval, and review endpoints can be added behind the same API.
+An AI-powered codebase understanding and code review tool. The frontend is
+React/Vite; the backend provides bounded repository upload, text search,
+snippet-grounded Q&A, and evidence-based review. Uploaded code is never
+executed.
 
 ## Prerequisites
 
 - Node.js 20.19+ or 22.12+
-- Python 3.10+
+- Python 3.11+
 
 ## Run on Windows
 
 Open two PowerShell terminals in the repository root.
 
-### Terminal 1: backend
+### Backend
 
 ```powershell
 cd backend
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+Copy-Item .env.example .env
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-If PowerShell blocks virtual environment activation, run this once in that terminal and activate again:
+Set local values in `backend\.env` for `LLM_API_KEY` and `LLM_MODEL` to enable
+Q&A/review. Never commit `.env` or put real credentials in `.env.example`.
+Repository contents are stored under `backend/data/repositories` by default;
+set `CODESENSE_REPOSITORIES_DIR` to use another directory. OpenAPI docs are at
+<http://127.0.0.1:8000/docs>.
 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
-
-The health endpoint is available at <http://127.0.0.1:8000/api/health>; interactive API docs are at <http://127.0.0.1:8000/docs>.
-
-### Terminal 2: frontend
+### Frontend
 
 ```powershell
 cd frontend
@@ -43,13 +39,78 @@ npm install
 npm run dev
 ```
 
-Open the URL printed by Vite (normally <http://localhost:5173>). The page requests `/api/health`; Vite forwards that request to `http://127.0.0.1:8000`.
+Open the URL Vite prints (normally <http://localhost:5173>). The Vite proxy
+forwards `/api` requests to `http://127.0.0.1:8000`.
 
-## Production build
+## Environment variables
+
+The backend loads these values from environment or `backend/.env`:
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `APP_NAME` | API title | `CodeSense API` |
+| `APP_ENV` | Environment label | `development` |
+| `DEBUG` | Debug flag; tracebacks remain hidden | `false` |
+| `ALLOWED_ORIGINS` | JSON array of CORS origins | localhost frontend origins |
+| `CORS_ALLOW_CREDENTIALS` | CORS credential support | `false` |
+| `LLM_API_KEY` | Provider key, held as a secret setting | unset |
+| `LLM_MODEL` | OpenAI-compatible model name | unset |
+| `LLM_TIMEOUT_SECONDS` | Provider request timeout | `30` |
+
+CORS is configured from settings. Both `LLM_API_KEY` and `LLM_MODEL` are
+required for live AI requests.
+
+## API
+
+Errors use a safe JSON envelope:
+
+```json
+{"error":{"code":"no_relevant_snippets","message":"No relevant code snippets were found."}}
+```
+
+| Method and path | Behavior |
+| --- | --- |
+| `GET /health` (also `/api/health`) | Health status |
+| `POST /repositories` | ZIP upload via multipart `file`; returns a UUID |
+| `GET /repositories/{id}/files` | Sorted repository file paths and sizes |
+| `GET /repositories/{id}/search?q=...` | Case-insensitive matching lines |
+| `POST /repositories/{id}/ask` | Q&A grounded in search snippets |
+| `POST /repositories/{id}/review` | Structured, evidence-grounded findings |
+
+Ask request: `{"question":"Where is authentication handled?"}`. Review request:
+`{"focus":"src/service.py"}` (`focus` is optional).
+
+Q&A returns an answer and sources; review returns a summary and findings with
+`low`, `medium`, or `high` severity. Every source uses
+`{"path":"src/example.py","start_line":10,"end_line":20}`. The adapter connects
+the existing repository search results (`path`, `line_number`, `line`) to the
+LLM snippet contract (`path`, `start_line`, `end_line`, `content`), without
+duplicating extraction, indexing, or search.
+
+At most eight snippets and 12,000 characters are sent to the LLM. Source
+references are validated against supplied snippets. Show a loading state while
+AI requests run; on failure display the safe `error.message` and offer retry
+or correction. Validation/no-result errors are 422, unknown repositories 404,
+missing LLM configuration/search unavailability 503, provider timeout 504,
+and invalid provider output 502.
+
+ZIP uploads are bounded and reject traversal paths, symlinks, special files,
+encrypted entries, duplicate paths, and malformed archives. Uploaded code is
+stored as data only and is never executed.
+
+## Checks
+
+From `backend`:
+
+```powershell
+python -m pytest
+ruff check .
+python -m compileall app tests
+```
+
+Frontend production build:
 
 ```powershell
 cd frontend
 npm run build
 ```
-
-The initial setup is for local development. Production hosting and API deployment configuration can be added when the project needs them.
