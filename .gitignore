@@ -1,3 +1,13 @@
+node_modules/
+dist/
+*.local
+*.tsbuildinfo
+
+.env
+.env.*
+!.env.example
+*.pem
+*.key
 # Dependencies and build output
 node_modules/
 frontend/dist/
