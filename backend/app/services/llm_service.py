@@ -50,6 +50,7 @@ class _LLMProvider(Protocol):
         *,
         api_key: str,
         model: str,
+        base_url: str | None,
         timeout_seconds: float,
         system_instruction: str,
         user_prompt: str,
@@ -63,16 +64,20 @@ class _OpenAIProvider:
         *,
         api_key: str,
         model: str,
+        base_url: str | None,
         timeout_seconds: float,
         system_instruction: str,
         user_prompt: str,
         response_schema: dict[str, Any],
     ) -> str:
         try:
-            async with AsyncOpenAI(
-                api_key=api_key,
-                timeout=timeout_seconds,
-            ) as client:
+            client_options: dict[str, Any] = {
+                "api_key": api_key,
+                "timeout": timeout_seconds,
+            }
+            if base_url:
+                client_options["base_url"] = base_url
+            async with AsyncOpenAI(**client_options) as client:
                 response = await client.chat.completions.create(
                     model=model,
                     messages=[
@@ -134,6 +139,7 @@ class LLMService:
         content = await self._provider.generate(
             api_key=api_key,
             model=model,
+            base_url=self._settings.llm_base_url,
             timeout_seconds=self._settings.llm_timeout_seconds,
             system_instruction=system_instruction,
             user_prompt=user_prompt,

@@ -17,7 +17,9 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Set `LLM_API_KEY` and `LLM_MODEL` in the ignored local `.env` file to enable
-provider calls. Do not put real credentials in `.env.example`.
+provider calls. For Groq, use model `openai/gpt-oss-20b` and set
+`LLM_BASE_URL=https://api.groq.com/openai/v1`. Leave `LLM_BASE_URL` unset to
+use OpenAI. Do not put real credentials in `.env.example`.
 
 ## Settings
 
@@ -30,10 +32,14 @@ provider calls. Do not put real credentials in `.env.example`.
 | `CORS_ALLOW_CREDENTIALS` | CORS credential support | `false` |
 | `LLM_API_KEY` | Secret provider credential | unset |
 | `LLM_MODEL` | OpenAI-compatible model name | unset |
+| `LLM_BASE_URL` | Optional OpenAI-compatible API base URL | unset (OpenAI default) |
 | `LLM_TIMEOUT_SECONDS` | Provider timeout | `30` |
 
 Repository storage defaults to `backend/data/repositories`; set
 `CODESENSE_REPOSITORIES_DIR` to change it. CORS is read from settings only.
+Groq's `openai/gpt-oss-20b` is listed as available and supports the JSON Schema
+response format used here with `strict: false`; output is still parsed and
+validated locally.
 
 ## API
 

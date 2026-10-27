@@ -26,7 +26,9 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Set local values in `backend\.env` for `LLM_API_KEY` and `LLM_MODEL` to enable
-Q&A/review. Never commit `.env` or put real credentials in `.env.example`.
+Q&A/review. For Groq, use model `openai/gpt-oss-20b` and set
+`LLM_BASE_URL=https://api.groq.com/openai/v1`. Leave `LLM_BASE_URL` unset to
+use OpenAI. Never commit `.env` or put real credentials in `.env.example`.
 Repository contents are stored under `backend/data/repositories` by default;
 set `CODESENSE_REPOSITORIES_DIR` to use another directory. OpenAPI docs are at
 <http://127.0.0.1:8000/docs>.
@@ -55,10 +57,13 @@ The backend loads these values from environment or `backend/.env`:
 | `CORS_ALLOW_CREDENTIALS` | CORS credential support | `false` |
 | `LLM_API_KEY` | Provider key, held as a secret setting | unset |
 | `LLM_MODEL` | OpenAI-compatible model name | unset |
+| `LLM_BASE_URL` | Optional OpenAI-compatible API base URL | unset (OpenAI default) |
 | `LLM_TIMEOUT_SECONDS` | Provider request timeout | `30` |
 
 CORS is configured from settings. Both `LLM_API_KEY` and `LLM_MODEL` are
-required for live AI requests.
+required for live AI requests. Groq's `openai/gpt-oss-20b` is listed as
+available and supports the JSON Schema response format used by the backend
+with `strict: false`; outputs are still parsed and validated locally.
 
 ## API
 

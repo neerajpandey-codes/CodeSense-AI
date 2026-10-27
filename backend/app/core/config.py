@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     cors_allow_credentials: bool = False
     llm_api_key: SecretStr | None = None
     llm_model: str | None = None
+    llm_base_url: str | None = None
     llm_timeout_seconds: float = Field(default=30, gt=0)
 
     model_config = SettingsConfigDict(
