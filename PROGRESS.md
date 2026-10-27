@@ -1,0 +1,24 @@
+# CodeSense AI Frontend Progress
+
+## Roadmap
+
+1. Foundation: app shell, navigation, routing, visual system, reusable components.
+2. Repository onboarding: connect/select repository and show indexing states.
+3. Codebase explorer: interactive DNA map and dependency details.
+4. Intelligence workspace: repository Q&A and bug investigation with source evidence.
+5. Fix workflow: patch review and actual backend test results.
+6. Integration and polish: verified API wiring, accessibility, responsive design, final checks.
+
+## Decisions
+
+- The repository had no application files, backend source, project scripts, or API contract to reuse. Its `.git` directory is empty/uninitialized.
+- Starting a new React + TypeScript + Vite frontend. Styling uses local CSS design tokens and reusable styles to avoid adding a Tailwind build dependency before package installation is available.
+- Navigation is hash-based and client-side. No repository or analysis result is represented as real data; non-overview destinations explicitly show the disconnected-repository state.
+- No backend integration or API endpoint has been assumed.
+
+## Stage status
+
+- Block 1 (Foundation): implemented app shell, responsive sidebar, hash navigation, overview, reusable feature cards, base design system, and honest disconnected/empty states.
+- Checks: `npm run build` attempted and could not start because `tsc` is unavailable before dependency installation. `npm install --offline` confirmed required packages are not present in the local npm cache (`ENOTCACHED`). An online `npm install` was started but returned no progress and was stopped. Node v24.22.1 and npm 11.19.0 are available.
+- Blockers/limitations: frontend dependencies have not been installed, so typecheck/build are unverified. Repository/backend APIs are absent. Install declared npm packages when registry access is available, then rerun `npm run build`.
+- Next: Block 2, repository onboarding, after the foundation is verified.
