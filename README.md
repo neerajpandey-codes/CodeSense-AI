@@ -1,8 +1,8 @@
 # CodeSense
 
 An AI-powered codebase understanding and code review tool. The frontend is
-React/Vite; the backend provides bounded repository upload, text search,
-snippet-grounded Q&A, and evidence-based review. Uploaded code is never
+React/Vite; the backend provides bounded repository upload, a deterministic
+Codebase DNA Map, text search, snippet-grounded Q&A, and evidence-based review. Uploaded code is never
 executed.
 
 ## Prerequisites
@@ -73,6 +73,7 @@ Errors use a safe JSON envelope:
 | `GET /health` (also `/api/health`) | Health status |
 | `POST /repositories` | ZIP upload via multipart `file`; returns a UUID |
 | `GET /repositories/{id}/files` | Sorted repository file paths and sizes |
+| `GET /repositories/{id}/map` | Deterministic file/folder tree and language counts; no LLM call |
 | `GET /repositories/{id}/search?q=...` | Case-insensitive matching lines |
 | `POST /repositories/{id}/ask` | Q&A grounded in search snippets |
 | `POST /repositories/{id}/review` | Structured, evidence-grounded findings |
@@ -97,6 +98,10 @@ and invalid provider output 502.
 ZIP uploads are bounded and reject traversal paths, symlinks, special files,
 encrypted entries, duplicate paths, and malformed archives. Uploaded code is
 stored as data only and is never executed.
+
+The DNA Map reads only the already-extracted repository file paths. Its stable
+response includes `repository_id`, file/folder totals, language counts, and a
+nested `structure` tree. Unknown file extensions are reported as `Unknown`.
 
 ## Checks
 

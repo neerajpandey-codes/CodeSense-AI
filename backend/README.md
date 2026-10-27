@@ -1,6 +1,6 @@
 # CodeSense backend
 
-FastAPI handles bounded ZIP uploads, file listing, text search, snippet-grounded
+FastAPI handles bounded ZIP uploads, deterministic Codebase DNA Maps, file listing, text search, snippet-grounded
 Q&A, and evidence-based review. Uploaded repository code is never executed.
 
 ## Setup and run (Windows)
@@ -40,6 +40,8 @@ Repository storage defaults to `backend/data/repositories`; set
 - `GET /health` (also `GET /api/health`)
 - `POST /repositories` — multipart upload field `file`; returns `repository_id`
 - `GET /repositories/{repository_id}/files`
+- `GET /repositories/{repository_id}/map` — file/folder tree and language counts;
+  reads extracted files only and makes no LLM call
 - `GET /repositories/{repository_id}/search?q={text}`
 - `POST /repositories/{repository_id}/ask` — JSON `{"question":"..."}`
 - `POST /repositories/{repository_id}/review` — JSON `{"focus":"..."}`; focus
@@ -67,6 +69,10 @@ unsupported LLM output is 502. Provider details and secrets are not returned.
 ZIP uploads are size-limited and reject traversal paths, symlinks, special
 files, encrypted/duplicate paths, and malformed archives. Repository contents
 are data only and are never executed.
+
+The map response is deterministic: it contains `repository_id`, totals,
+language counts, and a nested `structure` made of `directory` and `file` nodes.
+Unrecognized extensions use the language name `Unknown`.
 
 ## Checks
 

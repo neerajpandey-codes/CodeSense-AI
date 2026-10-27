@@ -64,3 +64,13 @@
 - Search results are currently individual matching lines; richer surrounding
   context remains a search-layer limitation.
 - Live LLM behavior is not verified without provider credentials.
+
+### Codebase DNA Map
+
+- Added `GET /repositories/{repository_id}/map`. It uses the existing
+  extracted repository files to return a deterministic nested directory tree,
+  file/folder totals, and extension-based language counts; it does not execute
+  uploaded code or call the LLM.
+- Added coverage for populated/nested, unknown-extension, empty, and missing
+  repositories. Upload, file-list, search, ask, and review contracts remain
+  unchanged.

@@ -16,6 +16,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import router as ai_router
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
+from app.schemas.repository_map import RepositoryMapResponse
+from app.services.repository_map import build_repository_map
 from app.services.repository_search import RepositorySearchAdapter
 
 settings = get_settings()
@@ -239,6 +241,17 @@ async def list_repository_files(repository_id: str) -> dict[str, object]:
     ]
     files.sort(key=lambda item: str(item["path"]).casefold())
     return {"repository_id": repository_id, "files": files}
+
+
+@app.get("/repositories/{repository_id}/map", response_model=RepositoryMapResponse)
+async def get_repository_map(repository_id: str) -> RepositoryMapResponse:
+    root = _repository_path(repository_id)
+    file_paths = [
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*")
+        if path.is_file() and not path.is_symlink()
+    ]
+    return build_repository_map(repository_id, file_paths)
 
 
 @app.get("/repositories/{repository_id}/search")
