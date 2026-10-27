@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { ChangeEvent, useEffect, useState } from 'react'
 import {
   Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Bot, Boxes, Bug,
   ChevronDown, CircleHelp, Command, GitBranch, GitPullRequest, Layers3,
@@ -7,6 +7,24 @@ import {
 } from 'lucide-react'
 
 type View = 'overview' | 'map' | 'ask' | 'bugs' | 'fixes'
+
+type LanguageSummary = { name: string; file_count: number }
+
+type MapFile = { path: string; type: 'file'; language: string }
+type MapDirectory = { path: string; type: 'directory'; children: MapNode[] }
+type MapNode = MapFile | MapDirectory
+
+type RepositoryMap = {
+  repository_id: string
+  summary: {
+    total_files: number
+    total_folders: number
+    languages: LanguageSummary[]
+  }
+  structure: MapNode[]
+}
+
+type ApiError = { error?: { message?: string } }
 
 const views: { id: View; label: string; icon: typeof Layers3 }[] = [
   { id: 'overview', label: 'Overview', icon: Layers3 },
@@ -23,6 +41,9 @@ function readView(): View {
 
 function App() {
   const [activeView, setActiveView] = useState<View>(readView)
+  const [repositoryId, setRepositoryId] = useState(
+    () => window.localStorage.getItem('codesense.repositoryId') ?? '',
+  )
 
   useEffect(() => {
     const onHashChange = () => setActiveView(readView())
@@ -35,6 +56,11 @@ function App() {
     setActiveView(view)
   }
 
+  const connectRepository = (id: string) => {
+    window.localStorage.setItem('codesense.repositoryId', id)
+    setRepositoryId(id)
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar" aria-label="Main navigation">
@@ -45,7 +71,7 @@ function App() {
 
         <button className="repo-switcher" aria-label="Choose repository">
           <span className="repo-avatar"><Command size={15} /></span>
-          <span className="repo-copy"><strong>Your workspace</strong><small>No repository connected</small></span>
+          <span className="repo-copy"><strong>Your workspace</strong><small>{repositoryId ? 'Repository connected' : 'No repository connected'}</small></span>
           <ChevronDown size={15} className="muted-icon" />
         </button>
 
@@ -77,7 +103,7 @@ function App() {
           <div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>{views.find((view) => view.id === activeView)?.label}</strong></div>
           <div className="topbar-actions"><button className="icon-button" aria-label="Search"><Search size={17} /></button><span className="topbar-divider" /><button className="help-button"><CircleHelp size={16} /> Help</button><div className="top-avatar">JD</div></div>
         </header>
-        {activeView === 'overview' ? <Overview onNavigate={navigate} /> : <ComingSoon view={activeView} onNavigate={navigate} />}
+        {activeView === 'overview' ? <Overview onNavigate={navigate} /> : activeView === 'map' ? <DnaMap repositoryId={repositoryId} onRepositoryConnected={connectRepository} /> : <ComingSoon view={activeView} onNavigate={navigate} />}
       </main>
     </div>
   )
@@ -111,6 +137,81 @@ function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
 
 function ToolCard({ number, icon, title, description, detail, tone, onClick }: { number: string; icon: React.ReactNode; title: string; description: string; detail: string; tone: string; onClick: () => void }) {
   return <button className="tool-card" onClick={onClick}><div className="tool-top"><span className={`tool-icon ${tone}`}>{icon}</span><span className="tool-number">{number}</span></div><h3>{title}</h3><p>{description}</p><div className="tool-bottom"><span>{detail}</span><ArrowUpRight size={15} /></div></button>
+}
+
+function DnaMap({ repositoryId, onRepositoryConnected }: { repositoryId: string; onRepositoryConnected: (id: string) => void }) {
+  const [map, setMap] = useState<RepositoryMap | null>(null)
+  const [isLoading, setIsLoading] = useState(Boolean(repositoryId))
+  const [isUploading, setIsUploading] = useState(false)
+  const [error, setError] = useState('')
+  const [reloadCount, setReloadCount] = useState(0)
+
+  useEffect(() => {
+    if (!repositoryId) {
+      setMap(null)
+      setIsLoading(false)
+      return
+    }
+
+    const controller = new AbortController()
+    setIsLoading(true)
+    setError('')
+    fetch(`/repositories/${encodeURIComponent(repositoryId)}/map`, { signal: controller.signal })
+      .then(async (response) => {
+        const payload = await response.json() as RepositoryMap | ApiError
+        if (!response.ok) throw new Error((payload as ApiError).error?.message ?? 'Unable to load the Codebase DNA Map.')
+        return payload as RepositoryMap
+      })
+      .then(setMap)
+      .catch((requestError: Error) => {
+        if (requestError.name !== 'AbortError') setError(requestError.message)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false)
+      })
+    return () => controller.abort()
+  }, [repositoryId, reloadCount])
+
+  const uploadRepository = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    setIsUploading(true)
+    setError('')
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      const response = await fetch('/repositories', { method: 'POST', body: formData })
+      const payload = await response.json() as { repository_id?: string } & ApiError
+      if (!response.ok || !payload.repository_id) {
+        throw new Error(payload.error?.message ?? 'Unable to upload this ZIP archive.')
+      }
+      onRepositoryConnected(payload.repository_id)
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Unable to upload this ZIP archive.')
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  return <div className="page-content map-page">
+    <div className="page-heading"><div><div className="eyebrow"><span className="status-dot" /> CODEBASE DNA</div><h1>Codebase map<span className="heading-period">.</span></h1><p className="page-subtitle">A deterministic view of your uploaded repository structure.</p></div><label className="primary-button upload-map-button"><Upload size={17} /> {isUploading ? 'Uploading…' : 'Upload ZIP'}<input type="file" accept=".zip,application/zip" onChange={uploadRepository} disabled={isUploading} /></label></div>
+
+    {error && <section className="map-state map-error" role="alert"><strong>Could not load the map.</strong><p>{error}</p><button className="secondary-button" onClick={() => setReloadCount((count) => count + 1)} disabled={!repositoryId || isLoading}>Try again</button></section>}
+    {isLoading && <section className="map-state"><Waypoints size={25} /><strong>Mapping your repository…</strong><p>Reading the already-uploaded file structure.</p></section>}
+    {!isLoading && !error && !repositoryId && <section className="map-state"><Upload size={25} /><strong>Upload a repository ZIP to begin.</strong><p>The map will show its folders, files, and detected languages.</p></section>}
+    {!isLoading && !error && map && map.summary.total_files === 0 && <section className="map-state"><Boxes size={25} /><strong>This repository is empty.</strong><p>Upload a ZIP containing files to see its Codebase DNA Map.</p></section>}
+    {!isLoading && !error && map && map.summary.total_files > 0 && <section className="map-results">
+      <div className="map-summary" aria-label="Repository summary"><div><span>FILES</span><strong>{map.summary.total_files}</strong></div><div><span>FOLDERS</span><strong>{map.summary.total_folders}</strong></div><div className="language-summary"><span>LANGUAGES</span><div>{map.summary.languages.map((language) => <span className="language-chip" key={language.name}>{language.name} <b>{language.file_count}</b></span>)}</div></div></div>
+      <section className="tree-panel"><div className="tree-heading"><div><span className="eyebrow"><span className="status-dot" /> STRUCTURE</span><h2>{map.repository_id}</h2></div><button className="secondary-button" onClick={() => setReloadCount((count) => count + 1)}>Refresh</button></div><div className="file-tree">{map.structure.map((node) => <TreeNode key={`${node.type}:${node.path}`} node={node} />)}</div></section>
+    </section>}
+  </div>
+}
+
+function TreeNode({ node }: { node: MapNode }) {
+  if (node.type === 'file') return <div className="tree-node tree-file"><span className="tree-mark">•</span><span>{node.path.split('/').at(-1)}</span><small>{node.language}</small></div>
+  return <details className="tree-directory" open><summary><ChevronDown size={15} /><span>{node.path.split('/').at(-1)}</span></summary><div className="tree-children">{node.children.map((child) => <TreeNode key={`${child.type}:${child.path}`} node={child} />)}</div></details>
 }
 
 function ComingSoon({ view, onNavigate }: { view: View; onNavigate: (view: View) => void }) {
