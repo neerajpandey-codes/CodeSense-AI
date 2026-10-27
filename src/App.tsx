@@ -1,6 +1,6 @@
 import { ChangeEvent, useEffect, useState } from 'react'
 import {
-  Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Bot, Boxes, Bug,
+  Activity, ArrowRight, ArrowUpRight, Bot, Boxes, Bug,
   ChevronDown, CircleHelp, Command, GitBranch, GitPullRequest, Layers3,
   MessageSquareText, Plus, Search, Settings2, ShieldCheck, Sparkles,
   Upload, Waypoints,
@@ -103,7 +103,7 @@ function App() {
           <div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>{views.find((view) => view.id === activeView)?.label}</strong></div>
           <div className="topbar-actions"><button className="icon-button" aria-label="Search"><Search size={17} /></button><span className="topbar-divider" /><button className="help-button"><CircleHelp size={16} /> Help</button><div className="top-avatar">JD</div></div>
         </header>
-        {activeView === 'overview' ? <Overview onNavigate={navigate} /> : activeView === 'map' ? <DnaMap repositoryId={repositoryId} onRepositoryConnected={connectRepository} /> : <ComingSoon view={activeView} onNavigate={navigate} />}
+        {activeView === 'overview' ? <Overview onNavigate={navigate} /> : activeView === 'map' ? <DnaMap repositoryId={repositoryId} onRepositoryConnected={connectRepository} /> : <AssistantPage view={activeView} repositoryId={repositoryId} onNavigate={navigate} />}
       </main>
     </div>
   )
@@ -214,10 +214,54 @@ function TreeNode({ node }: { node: MapNode }) {
   return <details className="tree-directory" open><summary><ChevronDown size={15} /><span>{node.path.split('/').at(-1)}</span></summary><div className="tree-children">{node.children.map((child) => <TreeNode key={`${child.type}:${child.path}`} node={child} />)}</div></details>
 }
 
-function ComingSoon({ view, onNavigate }: { view: View; onNavigate: (view: View) => void }) {
-  const titles: Record<View, string> = { overview: 'Overview', map: 'Codebase map', ask: 'Ask your code', bugs: 'Bug detective', fixes: 'Fix review' }
-  const icons: Record<View, React.ReactNode> = { overview: <Layers3 />, map: <Waypoints />, ask: <MessageSquareText />, bugs: <Bug />, fixes: <GitPullRequest /> }
-  return <div className="placeholder-page"><div className="placeholder-icon">{icons[view]}</div><div className="eyebrow"><span className="status-dot" /> WORKSPACE SETUP</div><h1>{titles[view]}</h1><p>This workspace is ready to connect to a repository. Connect a repo to get started; no repository data is available yet.</p><button className="primary-button" onClick={() => onNavigate('overview')}><ArrowDownRight size={16} /> Back to overview</button><span className="placeholder-note">No repository connected · No analysis has been run</span></div>
+type AskResult = { answer: string; sources: { path: string; start_line: number; end_line: number }[] }
+type ReviewResult = { summary: string; findings: { severity: string; title: string; description: string; suggested_fix: string; sources: { path: string; start_line: number; end_line: number }[] }[] }
+
+function AssistantPage({ view, repositoryId, onNavigate }: { view: View; repositoryId: string; onNavigate: (view: View) => void }) {
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [answer, setAnswer] = useState<AskResult | null>(null)
+  const [review, setReview] = useState<ReviewResult | null>(null)
+  const isAsk = view === 'ask'
+  const isBugs = view === 'bugs'
+  const title = isAsk ? 'Ask your code' : isBugs ? 'Bug detective' : 'Fix review'
+  const label = isAsk ? 'What do you want to know?' : isBugs ? 'What behavior or error should I investigate?' : 'What part of the code should I review?'
+  const placeholder = isAsk ? 'Where is authentication handled?' : isBugs ? 'Why might token parsing fail for an empty value?' : 'Review the authentication flow for correctness issues'
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!repositoryId) return
+    setBusy(true); setError(''); setAnswer(null); setReview(null)
+    try {
+      const response = await fetch(`/repositories/${encodeURIComponent(repositoryId)}/${isAsk ? 'ask' : 'review'}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(isAsk ? { question: input } : { focus: input }),
+      })
+      const payload = await response.json() as AskResult | ReviewResult | ApiError
+      if (!response.ok) throw new Error((payload as ApiError).error?.message ?? `Request failed (${response.status}).`)
+      if (isAsk) setAnswer(payload as AskResult)
+      else setReview(payload as ReviewResult)
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not contact the CodeSense API.')
+    } finally { setBusy(false) }
+  }
+
+  return <div className="page-content assistant-page">
+    <div className="page-heading"><div><div className="eyebrow"><span className="status-dot" /> {isAsk ? 'REPOSITORY Q&A' : isBugs ? 'BUG INVESTIGATION' : 'CODE REVIEW'}</div><h1>{title}<span className="heading-period">.</span></h1><p className="page-subtitle">{isAsk ? 'Ask a question and get an answer grounded in repository snippets.' : 'Get evidence-based findings with source file and line references.'}</p></div></div>
+    {!repositoryId ? <section className="map-state"><Upload size={25} /><strong>Connect a repository first.</strong><p>Upload a ZIP in Codebase map to use this feature.</p><button className="secondary-button" onClick={() => onNavigate('map')}>Open Codebase map</button></section> : <>
+      {view === 'fixes' && <p className="assistant-note">MVP limitation: this endpoint reviews repository code by focus. It does not yet accept a proposed diff or test results.</p>}
+      <form className="assistant-form" onSubmit={submit}><label htmlFor="assistant-input">{label}</label><textarea id="assistant-input" value={input} onChange={(event) => setInput(event.target.value)} placeholder={placeholder} maxLength={isAsk ? 1000 : 500} required rows={4} /><div className="assistant-form-footer"><span>{isAsk ? 'Answers include source references.' : 'Findings are limited to evidence in matching code snippets.'}</span><button className="primary-button" type="submit" disabled={busy || !input.trim()}>{busy ? 'Working…' : isAsk ? 'Ask question' : isBugs ? 'Investigate' : 'Review code'} <ArrowRight size={15} /></button></div></form>
+      {error && <section className="map-state map-error assistant-error" role="alert"><strong>Request failed.</strong><p>{error}</p>{error.toLowerCase().includes('llm') && <p>AI responses need the backend LLM_API_KEY and LLM_MODEL settings.</p>}</section>}
+      {answer && <section className="assistant-result"><h2>Answer</h2><p>{answer.answer}</p><References sources={answer.sources} /></section>}
+      {review && <section className="assistant-result"><h2>Review</h2><p>{review.summary}</p>{review.findings.length === 0 ? <p>No supported issues found in the matching snippets.</p> : review.findings.map((finding, index) => <article className="review-finding" key={`${finding.title}-${index}`}><div className="finding-title"><span className={`severity severity-${finding.severity}`}>{finding.severity}</span><strong>{finding.title}</strong></div><p>{finding.description}</p><p><strong>Suggested fix:</strong> {finding.suggested_fix}</p><References sources={finding.sources} /></article>)}</section>}
+    </>}
+  </div>
+}
+
+function References({ sources }: { sources: { path: string; start_line: number; end_line: number }[] }) {
+  if (sources.length === 0) return <p className="assistant-muted">No source references returned.</p>
+  return <div className="assistant-sources"><strong>Sources</strong>{sources.map((source, index) => <code key={`${source.path}-${source.start_line}-${index}`}>{source.path}:{source.start_line}{source.end_line !== source.start_line ? `–${source.end_line}` : ''}</code>)}</div>
 }
 
 export default App
