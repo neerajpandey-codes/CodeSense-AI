@@ -527,6 +527,44 @@ async def list_repository_files(repository_id: str) -> dict[str, object]:
     return {"repository_id": repository_id, "files": files}
 
 
+_MAP_CONTENT_MAX_FILE_BYTES = 512 * 1024
+_MAP_CONTENT_MAX_TOTAL_BYTES = 8 * 1024 * 1024
+_MAP_BINARY_EXTENSIONS = {
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip",
+    ".gz", ".tar", ".woff", ".woff2", ".ttf", ".eot", ".mp3", ".mp4",
+    ".traineddata", ".bin", ".exe", ".dll", ".so", ".pyc",
+}
+
+
+def _read_map_contents(root: Path, file_paths: list[str]) -> dict[str, str]:
+    """Read text contents for dependency extraction, skipping binary,
+    oversized, and secret files. Imported code is read as data only."""
+    contents: dict[str, str] = {}
+    total = 0
+    for relative in file_paths:
+        pure = PurePosixPath(relative)
+        name = pure.name.casefold()
+        if pure.suffix.casefold() in _MAP_BINARY_EXTENSIONS:
+            continue
+        if name == ".env" or name.endswith((".pem", ".key")):
+            continue
+        path = root / relative
+        try:
+            size = path.stat().st_size
+            if size > _MAP_CONTENT_MAX_FILE_BYTES:
+                continue
+            if total + size > _MAP_CONTENT_MAX_TOTAL_BYTES:
+                break
+            raw = path.read_bytes()
+        except OSError:
+            continue
+        if b"\x00" in raw:
+            continue
+        total += size
+        contents[relative] = raw.decode("utf-8", errors="ignore")
+    return contents
+
+
 @app.get("/repositories/{repository_id}/map", response_model=RepositoryMapResponse)
 async def get_repository_map(repository_id: str) -> RepositoryMapResponse:
     root = _repository_path(repository_id)
@@ -535,7 +573,8 @@ async def get_repository_map(repository_id: str) -> RepositoryMapResponse:
         for path in root.rglob("*")
         if path.is_file() and not path.is_symlink()
     ]
-    return build_repository_map(repository_id, file_paths)
+    contents = _read_map_contents(root, file_paths)
+    return build_repository_map(repository_id, file_paths, contents)
 
 
 @app.get("/repositories/{repository_id}/search")

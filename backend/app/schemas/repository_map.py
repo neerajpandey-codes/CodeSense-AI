@@ -29,8 +29,53 @@ class RepositoryMapDirectory(BaseModel):
 RepositoryMapNode = RepositoryMapFile | RepositoryMapDirectory
 RepositoryMapDirectory.model_rebuild()
 
+FlowNodeKind = Literal[
+    "frontend",
+    "backend",
+    "service",
+    "schema",
+    "test",
+    "config",
+    "external",
+    "other",
+]
+FlowEdgeKind = Literal["import", "api", "schema", "tests", "deploy", "external"]
+
+
+class FlowNode(BaseModel):
+    """One file (or aggregated/external) node in the flowchart map."""
+
+    id: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    path: str = ""
+    group: str = Field(min_length=1)
+    language: str = "Unknown"
+    kind: FlowNodeKind = "other"
+    description: str = ""
+
+
+class FlowEdge(BaseModel):
+    """A dependency: source uses/calls target."""
+
+    source: str = Field(min_length=1)
+    target: str = Field(min_length=1)
+    label: str = ""
+    kind: FlowEdgeKind = "import"
+
+
+class FlowGroup(BaseModel):
+    """A folder group box in the flowchart map."""
+
+    id: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    kind: FlowNodeKind = "other"
+
 
 class RepositoryMapResponse(BaseModel):
     repository_id: str = Field(min_length=1)
     summary: RepositoryMapSummary
     structure: list[RepositoryMapNode]
+    # Flowchart dependency map. Optional so older clients keep working.
+    nodes: list[FlowNode] = Field(default_factory=list)
+    edges: list[FlowEdge] = Field(default_factory=list)
+    groups: list[FlowGroup] = Field(default_factory=list)

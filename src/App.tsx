@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import FlowMap, { type FlowEdge, type FlowGroup, type FlowNode } from './FlowMap'
 import {
   Activity, ArrowRight, ArrowUpRight, Bot, Boxes, Bug,
   ChevronDown, CircleHelp, Command, GitBranch, GitPullRequest, Layers3,
@@ -22,6 +23,9 @@ type RepositoryMap = {
     languages: LanguageSummary[]
   }
   structure: MapNode[]
+  nodes?: FlowNode[]
+  edges?: FlowEdge[]
+  groups?: FlowGroup[]
 }
 
 type ApiError = { error?: { message?: string }; detail?: string }
@@ -170,7 +174,7 @@ function App() {
             <div className="top-avatar" title={profileName}>{initials}</div>
           </div>
         </header>
-        {activeView === 'overview' ? <Overview onNavigate={navigate} /> : activeView === 'map' ? <DnaMap repositoryId={repositoryId} onRepositoryConnected={connectRepository} /> : <AssistantPage key={activeView} view={activeView} repositoryId={repositoryId} onNavigate={navigate} />}
+        {activeView === 'overview' ? <Overview onNavigate={navigate} /> : activeView === 'map' ? <DnaMap repositoryId={repositoryId} repositoryLabel={repositoryLabel} onRepositoryConnected={connectRepository} /> : <AssistantPage key={activeView} view={activeView} repositoryId={repositoryId} onNavigate={navigate} />}
       </main>
     </div>
   )
@@ -208,13 +212,14 @@ function ToolCard({ number, icon, title, description, detail, tone, onClick }: {
   return <button className="tool-card" onClick={onClick}><div className="tool-top"><span className={`tool-icon ${tone}`}>{icon}</span><span className="tool-number">{number}</span></div><h3>{title}</h3><p>{description}</p><div className="tool-bottom"><span>{detail}</span><ArrowUpRight size={15} /></div></button>
 }
 
-function DnaMap({ repositoryId, onRepositoryConnected }: { repositoryId: string; onRepositoryConnected: (id: string, label?: string) => void }) {
+function DnaMap({ repositoryId, repositoryLabel, onRepositoryConnected }: { repositoryId: string; repositoryLabel: string; onRepositoryConnected: (id: string, label?: string) => void }) {
   const [map, setMap] = useState<RepositoryMap | null>(null)
   const [isLoading, setIsLoading] = useState(Boolean(repositoryId))
   const [isImporting, setIsImporting] = useState(false)
   const [githubUrl, setGithubUrl] = useState('')
   const [error, setError] = useState('')
   const [reloadCount, setReloadCount] = useState(0)
+  const [mapTab, setMapTab] = useState<'flow' | 'tree'>('flow')
 
   useEffect(() => {
     if (!repositoryId) {
@@ -286,7 +291,7 @@ function DnaMap({ repositoryId, onRepositoryConnected }: { repositoryId: string;
     {!isLoading && !error && map && map.summary.total_files === 0 && <section className="map-state"><Boxes size={25} /><strong>This repository is empty.</strong><p>Import a repository with files to see its Codebase DNA Map.</p></section>}
     {!isLoading && !error && map && map.summary.total_files > 0 && <section className="map-results">
       <div className="map-summary" aria-label="Repository summary"><div><span>FILES</span><strong>{map.summary.total_files}</strong></div><div><span>FOLDERS</span><strong>{map.summary.total_folders}</strong></div><div className="language-summary"><span>LANGUAGES</span><div>{map.summary.languages.map((language) => <span className="language-chip" key={language.name}>{language.name} <b>{language.file_count}</b></span>)}</div></div></div>
-      <section className="tree-panel"><div className="tree-heading"><div><span className="eyebrow"><span className="status-dot" /> STRUCTURE</span><h2>{map.repository_id}</h2></div><button className="secondary-button" onClick={() => setReloadCount((count) => count + 1)}>Refresh</button></div><div className="file-tree">{map.structure.map((node) => <TreeNode key={`${node.type}:${node.path}`} node={node} />)}</div></section>
+      <section className="tree-panel"><div className="tree-heading"><div><span className="eyebrow"><span className="status-dot" /> {mapTab === 'flow' ? 'INTERACTIVE GRAPH' : 'STRUCTURE'}</span><h2>{repositoryLabel || 'Repository structure'}</h2></div><div className="map-panel-actions"><div className="flowmap-toggle" role="group" aria-label="Map view"><button type="button" className={mapTab === 'flow' ? 'active' : ''} onClick={() => setMapTab('flow')}>Flowchart</button><button type="button" className={mapTab === 'tree' ? 'active' : ''} onClick={() => setMapTab('tree')}>File tree</button></div><button className="secondary-button" onClick={() => setReloadCount((count) => count + 1)}>Refresh</button></div></div>{mapTab === 'flow' && map.nodes && map.nodes.length > 0 ? <FlowMap nodes={map.nodes} edges={map.edges ?? []} groups={map.groups ?? []} /> : <div className="file-tree">{map.structure.map((node) => <TreeNode key={`${node.type}:${node.path}`} node={node} />)}</div>}</section>
     </section>}
   </div>
 }

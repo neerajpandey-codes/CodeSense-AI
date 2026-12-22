@@ -54,8 +54,12 @@ class RepositoryMapTests(unittest.TestCase):
         response = self.client.get(f"/repositories/{repository_id}/map")
 
         self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertTrue(payload["nodes"])
+        self.assertTrue(payload["groups"])
+        self.assertIn("edges", payload)
         self.assertEqual(
-            response.json(),
+            {key: payload[key] for key in ("repository_id", "summary", "structure")},
             {
                 "repository_id": repository_id,
                 "summary": {
@@ -117,8 +121,12 @@ class RepositoryMapTests(unittest.TestCase):
         response = self.client.get(f"/repositories/{repository_id}/map")
 
         self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["nodes"], [])
+        self.assertEqual(payload["edges"], [])
+        self.assertEqual(payload["groups"], [])
         self.assertEqual(
-            response.json(),
+            {key: payload[key] for key in ("repository_id", "summary", "structure")},
             {
                 "repository_id": repository_id,
                 "summary": {
