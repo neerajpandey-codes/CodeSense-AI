@@ -1,22 +1,43 @@
-# CodeSense
+# CodeSense AI
 
-An AI-powered codebase understanding and code review tool. The frontend is
-React/Vite; the backend provides bounded repository upload, a deterministic
-Codebase DNA Map, text search, snippet-grounded Q&A, and evidence-based review. Uploaded code is never
-executed.
+**Live demo: https://codesense-ai-pjf4.onrender.com**
 
-## Canonical stack (read this first)
+> The demo runs on a free instance that sleeps when idle, so the first
+> request can take up to a minute. After that it responds normally.
 
-There is exactly one supported combination:
+CodeSense AI helps you understand an unfamiliar codebase. Paste a public
+GitHub repository link and it builds a map of the project, then answers
+questions about the code with citations to the exact source lines.
 
-- **Frontend: the repository root** (`src/App.tsx`, root `package.json`)
-- **Backend: `backend/`** (FastAPI, `backend/app/main.py`)
+## Features
 
-The `frontend/` folder and the root `app/` + `pyproject.toml` are
-**deprecated duplicates** from an earlier scaffold. `frontend/` is only a
-landing page (no upload UI) and root `app/` has no upload route, so running
-either one makes ZIP/GitHub import appear broken. Do not run them; they are
-kept only until the team deletes them in a cleanup commit.
+- **GitHub import** — paste a public repository URL; no clone or setup needed
+- **Codebase DNA Map** — deterministic file/folder tree with language counts
+- **Ask your code** — natural-language Q&A grounded in retrieved snippets,
+  every answer citing `path:start_line-end_line`
+- **Bug Detective** — evidence-based bug hunt with severity-ranked findings
+- **Fix Review** — code review with suggested fixes, grounded in the same
+  snippet evidence
+- **Safe by design** — imported code is stored as data only and is never
+  executed; `.env` files, key files, `node_modules/`, `.venv/` and `.git/`
+  are excluded automatically
+
+## How it works
+
+1. The backend downloads the repository's public codeload ZIP archive
+   (no `git clone`, no shell) and indexes its text files.
+2. A question is matched against the indexed code; the most relevant
+   snippets (at most eight, 12,000 characters) are sent to the LLM.
+3. The model's answer is validated locally — citations that don't match a
+   supplied snippet are dropped instead of shown.
+
+## Stack
+
+- **Frontend:** React + Vite (repository root, `src/App.tsx`)
+- **Backend:** FastAPI (`backend/`, `backend/app/main.py`), which also
+  serves the built frontend in production
+- **LLM:** any OpenAI-compatible API (the live demo uses Groq)
+- **Deploy:** single Docker service on Render (`Dockerfile`, `render.yaml`)
 
 ## Prerequisites
 
@@ -46,7 +67,7 @@ Repository contents are stored under `backend/data/repositories` by default;
 set `CODESENSE_REPOSITORIES_DIR` to use another directory. OpenAPI docs are at
 <http://127.0.0.1:8000/docs>.
 
-### Frontend (repository root — not `frontend/`)
+### Frontend
 
 ```powershell
 npm install
