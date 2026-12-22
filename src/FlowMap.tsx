@@ -22,14 +22,14 @@ export type FlowGroup = { id: string; label: string; kind: FlowNode['kind'] }
 type Mode = 'both' | 'structure' | 'dependencies'
 
 const KIND_COLORS: Record<FlowNode['kind'], string> = {
-  frontend: '#7db8f0',
-  backend: '#a8e6c1',
-  service: '#f0b27d',
-  schema: '#c6b5f0',
-  external: '#f0dc7d',
-  test: '#7dd8d0',
-  config: '#9aa0a0',
-  other: '#b8bcbc',
+  frontend: '#7d9bbd',
+  backend: '#7fae8d',
+  service: '#c09a72',
+  schema: '#9d92c0',
+  external: '#c2b078',
+  test: '#74a8a2',
+  config: '#8b9096',
+  other: '#a3a7ab',
 }
 
 // Left-to-right columns: input/config/tests -> frontend -> backend ->
@@ -316,7 +316,7 @@ export default function FlowMap({
               markerHeight="7"
               orient="auto-start-reverse"
             >
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="#8fa89a" />
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#7c828a" />
             </marker>
             <marker
               id="flow-arrow-active"
@@ -327,7 +327,7 @@ export default function FlowMap({
               markerHeight="7"
               orient="auto-start-reverse"
             >
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="#a8e6c1" />
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#a7c4ae" />
             </marker>
           </defs>
           <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
