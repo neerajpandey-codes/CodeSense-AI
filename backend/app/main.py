@@ -5,7 +5,9 @@ import re
 import shutil
 import stat
 import tempfile
+import time
 import uuid
+from collections import defaultdict, deque
 import zipfile
 from io import BytesIO
 from pathlib import Path, PurePosixPath
@@ -13,8 +15,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urlparse
 from urllib.request import Request, urlopen
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -36,6 +39,49 @@ app.add_middleware(
     allow_headers=["*"],
 )
 register_error_handlers(app)
+
+# The public demo spends the owner's LLM quota, so cap the expensive
+# endpoints per visitor IP. In-memory is fine for a single instance;
+# limits are generous for a human trying the demo, tight for a script.
+RATE_LIMIT_WINDOW_SECONDS = 600
+RATE_LIMITS = (
+    ("/ask", 15),
+    ("/review", 15),
+    ("/repositories/github", 20),
+    ("/repositories", 60),
+)
+_rate_limit_hits: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+
+
+@app.middleware("http")
+async def rate_limit_expensive_endpoints(request: Request, call_next):
+    if request.method == "POST":
+        limit = next(
+            (n for suffix, n in RATE_LIMITS if request.url.path.endswith(suffix)),
+            None,
+        )
+        if limit is not None:
+            forwarded = request.headers.get("x-forwarded-for", "")
+            client_ip = (
+                forwarded.split(",")[0].strip()
+                or (request.client.host if request.client else "unknown")
+            )
+            key = (client_ip, request.url.path.rsplit("/", 1)[-1])
+            now = time.monotonic()
+            hits = _rate_limit_hits[key]
+            while hits and hits[0] <= now - RATE_LIMIT_WINDOW_SECONDS:
+                hits.popleft()
+            if len(hits) >= limit:
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "detail": "Demo limit reached for now. "
+                        "Please wait a few minutes and try again."
+                    },
+                )
+            hits.append(now)
+    return await call_next(request)
+
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_ZIP_ENTRIES = 4_000
