@@ -15,7 +15,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urlparse
 from urllib.request import Request, urlopen
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Request as FastAPIRequest
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -54,7 +55,7 @@ _rate_limit_hits: dict[tuple[str, str], deque[float]] = defaultdict(deque)
 
 
 @app.middleware("http")
-async def rate_limit_expensive_endpoints(request: Request, call_next):
+async def rate_limit_expensive_endpoints(request: FastAPIRequest, call_next):
     if request.method == "POST":
         limit = next(
             (n for suffix, n in RATE_LIMITS if request.url.path.endswith(suffix)),
