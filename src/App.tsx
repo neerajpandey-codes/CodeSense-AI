@@ -177,9 +177,11 @@ function App() {
 }
 
 function Overview({ onNavigate }: { onNavigate: (view: View) => void }) {
+  const hour = new Date().getHours()
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
   return (
     <div className="page-content">
-      <div className="page-heading"><div><div className="eyebrow"><span className="status-dot" /> YOUR DEVELOPER WORKSPACE</div><h1>Good morning<span className="heading-period">.</span></h1><p className="page-subtitle">A clearer picture of your code starts here.</p></div><button className="primary-button" onClick={() => onNavigate('map')}><Plus size={17} /> Connect repository</button></div>
+      <div className="page-heading"><div><div className="eyebrow"><span className="status-dot" /> YOUR DEVELOPER WORKSPACE</div><h1>{greeting}<span className="heading-period">.</span></h1><p className="page-subtitle">A clearer picture of your code starts here.</p></div><button className="primary-button" onClick={() => onNavigate('map')}><Plus size={17} /> Connect repository</button></div>
 
       <section className="welcome-panel">
         <div className="welcome-copy"><div className="welcome-kicker"><Sparkles size={14} /> CODE INTELLIGENCE, IN ONE PLACE</div><h2>Get to know your codebase<br />like you built it yourself.</h2><p>Map how everything connects, ask questions in plain English, and track down bugs with evidence from your code.</p><button className="welcome-button" onClick={() => onNavigate('map')}><GitBranch size={16} /> Connect your first repository <ArrowRight size={16} /></button><div className="privacy-note"><ShieldCheck size={14} /> Your code stays yours. Always.</div></div>
