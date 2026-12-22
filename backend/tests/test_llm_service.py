@@ -114,3 +114,22 @@ def test_llm_service_parses_and_validates_mocked_json() -> None:
         user_prompt="What is the status?",
         response_schema=RESPONSE_SCHEMA,
     )
+
+
+def test_llm_service_retries_once_after_invalid_json() -> None:
+    provider = AsyncMock()
+    provider.generate.side_effect = ["not json", '{"answer":"ready"}']
+    service = LLMService(
+        settings=Settings(
+            llm_api_key="test-key",
+            llm_model="openai/gpt-oss-20b",
+            llm_base_url="https://api.groq.com/openai/v1",
+            llm_timeout_seconds=4,
+        ),
+        provider=provider,
+    )
+    result = asyncio.run(
+        service.generate_json("Answer.", "Status?", RESPONSE_SCHEMA)
+    )
+    assert result == {"answer": "ready"}
+    assert provider.generate.await_count == 2

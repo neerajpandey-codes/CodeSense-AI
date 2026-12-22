@@ -36,16 +36,36 @@ def register_error_handlers(app: FastAPI) -> None:
     async def handle_http_error(
         request: Request, exc: HTTPException
     ) -> JSONResponse:
-        message = "Not found." if exc.status_code == 404 else "Request failed."
+        # Surface our own safe, user-facing detail (e.g. why a ZIP was
+        # rejected) instead of a generic "Request failed." that left users
+        # guessing at demo time. Server errors stay generic.
+        if (
+            exc.status_code < 500
+            and isinstance(exc.detail, str)
+            and 0 < len(exc.detail) <= 500
+        ):
+            message = exc.detail
+        elif exc.status_code == 404:
+            message = "Not found."
+        else:
+            message = "Request failed."
         return _error_response(exc.status_code, "http_error", message)
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        return _error_response(
-            422, "validation_error", "Request validation failed."
-        )
+        errors = exc.errors()
+        if errors:
+            first = errors[0]
+            location = ".".join(
+                str(part) for part in first.get("loc", ()) if part != "body"
+            )
+            detail = str(first.get("msg") or "Invalid value")
+            message = f"{location}: {detail}" if location else detail
+        else:
+            message = "Request validation failed."
+        return _error_response(422, "validation_error", message[:500])
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(

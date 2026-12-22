@@ -198,16 +198,21 @@ async def ask_repository(
     except ValidationError:
         raise LLMInvalidResponseError from None
 
-    supplied_sources = {
-        (snippet.path, snippet.start_line, snippet.end_line)
-        for snippet in snippets
-    }
-    if any(
-        (source.path, source.start_line, source.end_line) not in supplied_sources
+    # A citation may point at part of a supplied snippet (for example the
+    # handler's line inside a context window), not only the whole range.
+    # Drop citations outside the supplied snippets instead of failing the
+    # whole answer over one invented reference.
+    valid_sources = [
+        source
         for source in response.sources
-    ):
-        raise LLMInvalidResponseError from None
-    return response
+        if any(
+            source.path == snippet.path
+            and snippet.start_line <= source.start_line <= source.end_line
+            and source.end_line <= snippet.end_line
+            for snippet in snippets
+        )
+    ]
+    return response.model_copy(update={"sources": valid_sources})
 
 
 @router.post(

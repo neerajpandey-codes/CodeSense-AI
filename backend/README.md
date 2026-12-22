@@ -45,6 +45,9 @@ validated locally.
 
 - `GET /health` (also `GET /api/health`)
 - `POST /repositories` — multipart upload field `file`; returns `repository_id`
+- `POST /repositories/github` — JSON `{"url":"https://github.com/owner/repo"}`
+  (optional `ref`); imports a **public** GitHub repo via its codeload ZIP
+  archive. Private/nonexistent repos return a clear 404.
 - `GET /repositories/{repository_id}/files`
 - `GET /repositories/{repository_id}/map` — file/folder tree and language counts;
   reads extracted files only and makes no LLM call
@@ -72,9 +75,14 @@ are 422; unknown repositories are 404; search/provider unavailability and
 missing LLM configuration are 503; provider timeouts are 504; malformed or
 unsupported LLM output is 502. Provider details and secrets are not returned.
 
-ZIP uploads are size-limited and reject traversal paths, symlinks, special
-files, encrypted/duplicate paths, and malformed archives. Repository contents
-are data only and are never executed.
+ZIP uploads are size-limited (25 MB archive, 2,000 files after exclusions,
+5 MB per file, 50 MB extracted) and reject traversal paths, symlinks, special
+files, encrypted/duplicate paths, and malformed archives. `node_modules/`,
+`.venv/`, `.git/`, real `.env` files and key files are excluded automatically.
+Error responses carry the specific reason (too large, invalid ZIP, private
+repo, ...) in `error.message`. Repository contents are data only and are
+never executed. The frontend that talks to this backend is the repository
+root app (`../src/App.tsx`), not the deprecated `../frontend/` landing page.
 
 The map response is deterministic: it contains `repository_id`, totals,
 language counts, and a nested `structure` made of `directory` and `file` nodes.

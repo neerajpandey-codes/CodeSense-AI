@@ -207,7 +207,7 @@ class AIIntegrationTests(unittest.TestCase):
                 self.assertEqual(response.json()["error"]["code"], expected_code)
                 self.assertNotIn("token", response.text)
 
-    def test_invalid_llm_source_is_rejected_with_error_envelope(self):
+    def test_invalid_llm_source_is_dropped_not_fatal(self):
         class InvalidSourceLLM(FakeLLM):
             async def generate_json(
                 self, system_instruction, user_prompt, response_schema
@@ -225,8 +225,9 @@ class AIIntegrationTests(unittest.TestCase):
             f"/repositories/{repository_id}/ask",
             json={"question": "authentication"},
         )
-        self.assert_error_envelope(response, 502)
-        self.assertEqual(response.json()["error"]["code"], "llm_invalid_response")
+        # One invented citation should not fail the whole answer.
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["sources"], [])
 
     def test_non_json_provider_content_maps_to_invalid_response(self):
         class InvalidContentProvider:

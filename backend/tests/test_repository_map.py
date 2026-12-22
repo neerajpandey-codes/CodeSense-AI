@@ -136,5 +136,10 @@ class RepositoryMapTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(
             response.json(),
-            {"error": {"code": "http_error", "message": "Not found."}},
+            {
+                "error": {
+                    "code": "http_error",
+                    "message": "Repository not found",
+                }
+            },
         )

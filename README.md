@@ -5,6 +5,19 @@ React/Vite; the backend provides bounded repository upload, a deterministic
 Codebase DNA Map, text search, snippet-grounded Q&A, and evidence-based review. Uploaded code is never
 executed.
 
+## Canonical stack (read this first)
+
+There is exactly one supported combination:
+
+- **Frontend: the repository root** (`src/App.tsx`, root `package.json`)
+- **Backend: `backend/`** (FastAPI, `backend/app/main.py`)
+
+The `frontend/` folder and the root `app/` + `pyproject.toml` are
+**deprecated duplicates** from an earlier scaffold. `frontend/` is only a
+landing page (no upload UI) and root `app/` has no upload route, so running
+either one makes ZIP/GitHub import appear broken. Do not run them; they are
+kept only until the team deletes them in a cleanup commit.
+
 ## Prerequisites
 
 - Node.js 20.19+ or 22.12+
@@ -33,16 +46,20 @@ Repository contents are stored under `backend/data/repositories` by default;
 set `CODESENSE_REPOSITORIES_DIR` to use another directory. OpenAPI docs are at
 <http://127.0.0.1:8000/docs>.
 
-### Frontend
+### Frontend (repository root — not `frontend/`)
 
 ```powershell
-cd frontend
 npm install
 npm run dev
 ```
 
 Open the URL Vite prints (normally <http://localhost:5173>). The Vite proxy
-forwards `/api` requests to `http://127.0.0.1:8000`.
+forwards `/repositories` requests to `http://127.0.0.1:8000`.
+
+On macOS/Linux the same flow is: `cd backend && python3 -m venv .venv &&
+.venv/bin/pip install -r requirements.txt && cp .env.example .env &&
+.venv/bin/uvicorn app.main:app --port 8000`, then `npm install && npm run
+dev` in the repository root.
 
 ## Environment variables
 
@@ -77,6 +94,7 @@ Errors use a safe JSON envelope:
 | --- | --- |
 | `GET /health` (also `/api/health`) | Health status |
 | `POST /repositories` | ZIP upload via multipart `file`; returns a UUID |
+| `POST /repositories/github` | Import a **public** GitHub repo: JSON `{"url":"https://github.com/owner/repo"}` (optional `ref` branch/tag, or a `/tree/<branch>` URL) |
 | `GET /repositories/{id}/files` | Sorted repository file paths and sizes |
 | `GET /repositories/{id}/map` | Deterministic file/folder tree and language counts; no LLM call |
 | `GET /repositories/{id}/search?q=...` | Case-insensitive matching lines |
@@ -100,9 +118,15 @@ or correction. Validation/no-result errors are 422, unknown repositories 404,
 missing LLM configuration/search unavailability 503, provider timeout 504,
 and invalid provider output 502.
 
-ZIP uploads are bounded and reject traversal paths, symlinks, special files,
-encrypted entries, duplicate paths, and malformed archives. Uploaded code is
-stored as data only and is never executed.
+ZIP uploads are bounded (25 MB archive, 2,000 files after exclusions, 5 MB
+per file, 50 MB extracted) and reject traversal paths, symlinks, special
+files, encrypted entries, duplicate paths, and malformed archives.
+`node_modules/`, `.venv/`, `.git/`, real `.env` files and key files are
+excluded automatically. GitHub import downloads the public codeload ZIP
+archive for the repository (no `git clone`, no shell); private or
+nonexistent repositories return a clear 404 explaining that the repo must be
+public or uploaded as a ZIP. Uploaded code is stored as data only and is
+never executed.
 
 The DNA Map reads only the already-extracted repository file paths. Its stable
 response includes `repository_id`, file/folder totals, language counts, and a
@@ -118,9 +142,8 @@ ruff check .
 python -m compileall app tests
 ```
 
-Frontend production build:
+Frontend production build (repository root):
 
 ```powershell
-cd frontend
 npm run build
 ```

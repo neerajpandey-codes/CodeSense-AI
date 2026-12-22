@@ -17,7 +17,11 @@ class LLMServiceError(Exception):
 class LLMConfigurationError(LLMServiceError):
     status_code = 503
     code = "llm_not_configured"
-    message = "The language service is not configured."
+    message = (
+        "AI is not configured on the backend. Set LLM_API_KEY and LLM_MODEL "
+        "in backend/.env (copy backend/.env.example), then restart the "
+        "backend. Upload, map and search work without it."
+    )
 
 
 class LLMTimeoutError(LLMServiceError):
@@ -136,18 +140,26 @@ class LLMService:
         except (SchemaError, TypeError, ValueError):
             raise LLMInvalidSchemaError from None
 
-        content = await self._provider.generate(
-            api_key=api_key,
-            model=model,
-            base_url=self._settings.llm_base_url,
-            timeout_seconds=self._settings.llm_timeout_seconds,
-            system_instruction=system_instruction,
-            user_prompt=user_prompt,
-            response_schema=response_schema,
-        )
-        try:
-            result = json.loads(content)
-            Draft202012Validator(response_schema).validate(result)
-        except (json.JSONDecodeError, TypeError, ValidationError):
-            raise LLMInvalidResponseError from None
-        return result
+        # One retry: providers occasionally return a transient error or
+        # malformed JSON on the first attempt and succeed on the second,
+        # which users otherwise see as a flaky "try again" failure.
+        last_error: LLMServiceError | None = None
+        for _attempt in range(2):
+            try:
+                content = await self._provider.generate(
+                    api_key=api_key,
+                    model=model,
+                    base_url=self._settings.llm_base_url,
+                    timeout_seconds=self._settings.llm_timeout_seconds,
+                    system_instruction=system_instruction,
+                    user_prompt=user_prompt,
+                    response_schema=response_schema,
+                )
+                result = json.loads(content)
+                Draft202012Validator(response_schema).validate(result)
+                return result
+            except LLMUnavailableError as exc:
+                last_error = exc
+            except (json.JSONDecodeError, TypeError, ValidationError):
+                last_error = LLMInvalidResponseError()
+        raise last_error or LLMInvalidResponseError
